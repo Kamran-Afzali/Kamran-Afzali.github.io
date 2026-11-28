@@ -3,13 +3,13 @@ layout: post
 categories: posts
 title: Multinomial Regression with Correlated Effects in R and Stan
 featured-image: /images/stan.png
-tags: [STAN, R, Bayes, Multinomial, Linear Algebra]
+tags: [STAN, R, Bayes, Multinomial, Linear Algebra, Mental Health]
 date-string: November 2027
 ---
 
 ### Multinomial Regression with Correlated Effects in R and Stan
 
-The previous post introduced the Cholesky factor as a way to separate scales from correlations. Here the same pieces go into a multinomial logit model where group-level effects for different outcome categories are allowed to correlate. The setting is common: students choosing among programs, patients assigned to treatments, groups such as schools, clinics or hospitals tend to favour some categories together, and a model that treats those tendencies as independent discards that information.
+The previous post introduced the Cholesky factor as a way to separate scales from correlations. Here the same pieces go into a multinomial logit model where group-level effects for different outcome categories are allowed to correlate with a mental health example. Patients at intake are routed to psychotherapy, medication, a combined plan, or monitoring only, and clinics differ in how they route. A clinic that leans towards psychotherapy may also lean towards combined care, and a model that treats those tendencies as independent discards that information.
 
 #### The Model
 
@@ -39,39 +39,35 @@ $$
 u_j = \mathrm{diag}(\tau)\, L_\Omega\, z_j .
 $$
 
-This is the non-centred form from the last post. The sampler works with independent standard normals, and the correlation structure enters through a deterministic transformation. For the prior on $L_\Omega$, Stan provides the LKJ density on the Cholesky factor, and its documentation says to use this implicit form rather than the explicit one on the correlation matrix . A lower-triangular $L$ is a Cholesky factor of a correlation matrix if and only if its diagonal is positive and each row has unit Euclidean length .
-
-#### Two Caveats
+This is the non-centred form from the last post. The sampler works with independent standard normals, and the correlation structure enters through a deterministic transformation. For the prior on $L_\Omega$, Stan provides the LKJ density on the Cholesky factor, and its documentation says to use this implicit form rather than the explicit one on the correlation matrix. A lower-triangular $L$ is a Cholesky factor of a correlation matrix if and only if its diagonal is positive and each row has unit Euclidean length.
 
 The correlations in $\Omega$ are correlations between effects relative to the reference category. Change the reference and the quantities being correlated change, so $\Omega$ changes too, even though fitted choice probabilities should barely move. This follows from the differencing and is not a bug. It does mean that single entries of $\Omega$ shouldn't be read as category-to-category affinities in an absolute sense.
 
 The second caveat concerns the logit itself. The multinomial logit keeps the independence of irrelevant alternatives property at the individual level, and group-level correlated effects relax it only partly, by letting groups differ. I would treat the model as a description of group heterogeneity. It is not a repair for substitution patterns.
 
-#### A Real Example of the Same Structure
-
-Rodríguez fits this class of model to the McKinney Homeless Study, which has 361 at-risk individuals followed over four waves. The outcome is housing status (street, community, independent), and each person gets two correlated random intercepts. His maximum likelihood fit gives a correlation of 0.66 between the community-versus-street and independent-versus-street effects, and the Bayesian posterior mean is 0.625 with a 95% interval of roughly 0.43 to 0.78. Two details are worth noting. He used the explicit `corr_matrix` with `lkj_corr(2)` and `multi_normal`, which is the older form that the current documentation discourages. He also reports that uniform priors on the scales worked better than half-Cauchy, so the prior on $\tau$ below is a choice that deserves a sensitivity check.
-
 ### Multinomial Regression in R
 
 #### Simulating Data
+
+The simulated setting is intake disposition at 40 outpatient mental health clinics, with 30 new patients per clinic. The outcome has four categories: (1) psychotherapy only, (2) medication only, (3) combined treatment, and (4) monitoring without active treatment, which is the reference. The single covariate is baseline depressive symptom severity, standardised (for example a PHQ-9 total score). The clinic effects represent local practice style, such as therapist availability or prescribing culture. These data are simulated, not real patients.
 
 ``` r
 library(rstan)
 options(mc.cores = parallel::detectCores())
 
 set.seed(2026)
-K <- 4          # outcome categories (last is reference)
-J <- 40         # groups
-n_per <- 30     # observations per group
+K <- 4          # 1 psychotherapy, 2 medication, 3 combined, 4 monitoring (reference)
+J <- 40         # clinics
+n_per <- 30     # patients per clinic
 N <- J * n_per
-P <- 1
+P <- 1          # standardised baseline symptom severity
 
 alpha_true <- c(0.5, -0.3, 0.2)
-beta_true  <- matrix(c(0.8, -0.5, 0.3), nrow = P)   # P x (K-1)
+beta_true  <- matrix(c(0.2, 0.8, 0.6), nrow = P)    # P x (K-1)
 tau_true   <- c(0.7, 0.5, 0.9)
-Omega_true <- matrix(c( 1.0,  0.6, -0.4,
-                        0.6,  1.0,  0.1,
-                       -0.4,  0.1,  1.0), 3, byrow = TRUE)
+Omega_true <- matrix(c( 1.0, -0.4,  0.6,
+                       -0.4,  1.0,  0.1,
+                        0.6,  0.1,  1.0), 3, byrow = TRUE)
 
 L_true <- t(chol(Omega_true))
 Z <- matrix(rnorm(J * (K - 1)), J, K - 1)
@@ -89,7 +85,7 @@ y <- apply(prob, 1, function(p) sample.int(K, 1, prob = p))
 table(y)
 ```
 
-`Z %*% t(diag(tau) %*% L)` applies $u_j = \mathrm{diag}(\tau) L z_j$ to every row of `Z` at once, the same row-wise trick as in the previous post. Subtracting the row maximum before exponentiating guards against overflow. Check `table(y)` before fitting. If one category is nearly empty, the corresponding effects will be poorly identified whatever the model does.
+`Z %*% t(diag(tau) %*% L)` applies $u_j = \mathrm{diag}(\tau) L z_j$ to every row of `Z` at once, the same row-wise trick as in the previous post. In the simulation, clinics that favour psychotherapy also tend to favour combined care ($\Omega_{13} = 0.6$), while psychotherapy-leaning and medication-leaning clinics trade off mildly ($\Omega_{12} = -0.4$). Subtracting the row maximum before exponentiating guards against overflow. Check `table(y)` before fitting. If one category is nearly empty, the corresponding effects will be poorly identified whatever the model does.
 
 ### Multinomial Regression in Stan
 
@@ -143,9 +139,9 @@ generated quantities {
 "
 ```
 
-The pieces carry over from the previous post. `cholesky_factor_corr[K - 1]` constrains `L_Omega`. `diag_pre_multiply(tau, L_Omega)` gives the Cholesky factor of the covariance without building a diagonal matrix, and `multiply_lower_tri_self_transpose` returns $\Omega$ for reporting. The new parts are `categorical_logit`, which applies the softmax internally, and the explicit zero in `eta[K]` that fixes the reference category. The `log_lik` vector is only there for model comparison and can be dropped otherwise.
+The pieces carry over from the previous post. `cholesky_factor_corr[K - 1]` constrains `L_Omega`. `diag_pre_multiply(tau, L_Omega)` gives the Cholesky factor of the covariance without building a diagonal matrix, and `multiply_lower_tri_self_transpose` returns $\Omega$ for reporting. The new parts are `categorical_logit`, which applies the softmax internally, and the explicit zero in `eta[K]` that fixes the reference category (monitoring only). The `log_lik` vector is only there for model comparison and can be dropped otherwise.
 
-The priors are judgement calls. On the logit scale, `normal(0, 2)` for intercepts and `normal(0, 1)` for slopes are weakly informative for most applied problems. The `<lower=0>` constraint turns the `normal(0, 1)` on `tau` into a half-normal, which avoids the heavy tails of a half-Cauchy. An LKJ shape of 2 mildly favours weaker correlations. With only $J = 40$ groups, I would expect the posterior of $\Omega$ to lean on that prior more than the point estimates suggest.
+The priors are judgement calls. On the logit scale, `normal(0, 2)` for intercepts and `normal(0, 1)` for slopes are weakly informative for most applied problems. The `<lower=0>` constraint turns the `normal(0, 1)` on `tau` into a half-normal, which avoids the heavy tails of a half-Cauchy. An LKJ shape of 2 mildly favours weaker correlations. With only $J = 40$ clinics, I would expect the posterior of $\Omega$ to lean on that prior more than the point estimates suggest.
 
 #### Fitting and Checking
 
@@ -159,17 +155,16 @@ print(fit, pars = c("alpha", "beta", "tau", "Omega"))
 check_hmc_diagnostics(fit)
 ```
 
-Compare the posterior means and intervals with `alpha_true`, `beta_true`, `tau_true` and `Omega_true`. I would expect the fixed effects to be recovered well and the correlations to be wide. The 0.1 correlation in particular is unlikely to be distinguishable from zero with 40 groups. Raising `adapt_delta` is a precaution and not a requirement. Check for divergences whichever value you use.
+Compare the posterior means and intervals with `alpha_true`, `beta_true`, `tau_true` and `Omega_true`. I would expect the fixed effects to be recovered well and the correlations to be wide. The 0.1 correlation between the medication and combined-care effects in particular is unlikely to be distinguishable from zero with 40 clinics. Raising `adapt_delta` is a precaution and not a requirement. Check for divergences whichever value you use.
 
-The loop over `n` is easy to read but not the quickest option. Stan's `categorical_logit_glm` is documented as a more efficient implementation of softmax regression than a hand-written categorical likelihood with matrix multiplication. Its signature takes a single intercept vector `alpha`, though, so observation-specific group offsets don't fit directly. They would need a loop over groups, with one GLM call per group using that group's offset as the intercept. For a model this size I would leave the loop alone and optimise only if timing becomes a problem.
+The loop over `n` is easy to read but not the quickest option. Stan's `categorical_logit_glm` is documented as a more efficient implementation of softmax regression than a hand-written categorical likelihood with matrix multiplication. Its signature takes a single intercept vector `alpha`, though, so observation-specific group offsets don't fit directly. They would need a loop over clinics, with one GLM call per clinic using that clinic's offset as the intercept. For a model this size I would leave the loop alone and optimise only if timing becomes a problem.
 
-To evluate if the correlation worth modelling, we could refit the model with independent group effects by replacing `L_Omega` with the identity, so that `u = diag_pre_multiply(tau, I) * z`, and compare the two fits with `loo`. If the correlated model gains nothing in expected predictive accuracy, the extra structure may not be earning its place. Two cautions apply. With this likelihood, `loo` as written leaves out single observations, which still borrows strength from the same group's other rows, so it says little about prediction for new groups. And a null result does not make the correlations meaningless. It may only mean the data carry little information about them.
+To evaluate whether the correlation is worth modelling, we could refit the model with independent clinic effects by replacing `L_Omega` with the identity, so that `u = diag_pre_multiply(tau, I) * z`, and compare the two fits with `loo`. If the correlated model gains nothing in expected predictive accuracy, the extra structure may not be earning its place. Two cautions apply. With this likelihood, `loo` as written leaves out single observations, which still borrows strength from the same clinic's other patients, so it says little about prediction for new clinics. And a null result does not make the correlations meaningless. It may only mean the data carry little information about them.
 
-The multinomial logit needs a reference category to be identified, and the correlations among group effects are defined relative to it. The Cholesky route keeps the sampler working with independent normals, separates scales from correlations, and uses the LKJ prior in the form Stan recommends . Read the entries of $\Omega$ cautiously, particularly with few groups.
+The multinomial logit needs a reference category to be identified, and the correlations among clinic effects are defined relative to it. The Cholesky route keeps the sampler working with independent normals, separates scales from correlations, and uses the LKJ prior in the form Stan recommends. Read the entries of $\Omega$ cautiously, particularly with few clinics. Here, "monitoring only" is the reference, so a correlation between psychotherapy and combined-care effects describes co-variation against monitoring, not a direct affinity between the two.
 
 ### References
 
--   [Stan Functions Reference: Categorical logit generalized linear model (softmax regression)](https://mc-stan.org/docs/2_28/functions-reference/categorical-logit-glm.html)
--   [Stan Functions Reference: Cholesky LKJ correlation distribution](https://mc-stan.org/docs/2_27/functions-reference/cholesky-lkj-correlation-distribution.html)
+-   [Stan Functions Reference: Categorical logit generalized linear model (softmax regression)](https://mc-stan.org/docs/functions-reference/bounded_discrete_distributions.html#categorical-logit-glm)
+-   [Stan Functions Reference: Cholesky LKJ correlation distribution](https://mc-stan.org/docs/functions-reference/correlation_matrix_distributions.html)
 -   [Rodríguez, G. Multilevel Models, Chapter 12: Models for Nominal Data (course slides)](https://grodri.github.io/multilevel/pop510slides12.pdf)
--   [grodri.github](https://grodri.github.io/multilevel/pop510slides12.pdf)
