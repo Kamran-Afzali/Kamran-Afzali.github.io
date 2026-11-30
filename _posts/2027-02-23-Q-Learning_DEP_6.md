@@ -6,37 +6,60 @@ editor_options:
 
 # Parameter Recovery and Bayesian Analysis of Reinforcement Learning Data in Computational Psychiatry
 
-I haven't run any of the code below, so test it before publishing. The hyperparameter priors in particular are reasonable defaults, not tuned values. I also left out literature claims I couldn't source here. Add citations where I've flagged them.
+Moving from a theoretical computational model to a clinical inference
+takes more than fitting it. Suppose we collect choices from patients
+doing a reinforcement learning task. The learning rate, reward
+sensitivity and decision noise are never observed, only the choices and
+outcomes. Whether those latent quantities can be recovered from the data
+we have is an empirical question, and it should be answered before
+anyone interprets a group difference.
 
-***
+Take a typical design: 50 patients with depression and 50 controls, each
+doing 200 trials of a probabilistic two-armed bandit. A common analysis
+fits a Q-learning model to each person by maximum likelihood, extracts
+point estimates of the learning rate α and inverse temperature β, and
+compares group means with a t-test. That treats noisy estimates as if
+they were data. It ignores their uncertainty and the trade-off between α
+and β. It also assumes everyone follows the same learning process.
 
-Moving from a theoretical computational model to a clinical inference takes more than fitting it. Suppose we collect choices from patients doing a reinforcement learning task. The learning rate, reward sensitivity and decision noise are never observed, only the choices and outcomes. Whether those latent quantities can be recovered from the data we have is an empirical question, and it should be answered before anyone interprets a group difference.
+Bayesian hierarchical modelling doesn't remove these problems, but it
+makes them visible. Partial pooling stabilises noisy individual
+estimates. Posterior distributions carry the uncertainty forward into
+group comparisons. Posterior predictive checks show where the model
+fails to reproduce behaviour. Here we do three things on simulated data,
+where the truth is known:
 
-Take a typical design: 50 patients with depression and 50 controls, each doing 200 trials of a probabilistic two-armed bandit. A common analysis fits a Q-learning model to each person by maximum likelihood, extracts point estimates of the learning rate α and inverse temperature β, and compares group means with a t-test. That treats noisy estimates as if they were data. It ignores their uncertainty and the trade-off between α and β. It also assumes everyone follows the same learning process.
-
-Bayesian hierarchical modelling doesn't remove these problems, but it makes them visible. Partial pooling stabilises noisy individual estimates. Posterior distributions carry the uncertainty forward into group comparisons. Posterior predictive checks show where the model fails to reproduce behaviour. Here we do three things on simulated data, where the truth is known:
-
-1. Fit a single-subject Q-learning model.
-2. Compare it with a win–stay/lose–shift (WSLS) heuristic.
-3. Fit a hierarchical two-group model and check how well its parameters are recovered.
+1.  Fit a single-subject Q-learning model.
+2.  Compare it with a win–stay/lose–shift (WSLS) heuristic.
+3.  Fit a hierarchical two-group model and check how well its parameters
+    are recovered.
 
 ## Simulating a Q-learning agent
 
-The environment is a stationary two-armed bandit with binary rewards. Arm 1 pays off with probability 0.8 and arm 2 with 0.2. On each trial the agent chooses with a softmax policy:
+The environment is a stationary two-armed bandit with binary rewards.
+Arm 1 pays off with probability 0.8 and arm 2 with 0.2. On each trial
+the agent chooses with a softmax policy:
 
 $$
 \pi(a \mid Q_t) = \frac{\exp(\beta\, Q_t(a))}{\sum_{a'} \exp(\beta\, Q_t(a'))}
 $$
 
-After the outcome, the chosen action's value is updated with the delta rule:
+After the outcome, the chosen action's value is updated with the delta
+rule:
 
 $$
 Q_{t+1}(a_t) = Q_t(a_t) + \alpha\,\bigl(r_t - Q_t(a_t)\bigr)
 $$
 
-We simulate two agents for 2,000 trials. The "healthy-like" agent has α = 0.4 and β = 5. The "depressed-like" agent has α = 0.05 and β = 2. These values are chosen by us to produce contrasting behaviour. They don't come from data, and the labels are a convenience. Whether depression is characterised by lower learning rates, lower reward sensitivity, or neither is an empirical and somewhat contested question in the literature [add citations]. Simulated parameters can't settle it.
+We simulate two agents for 2,000 trials. The "healthy-like" agent has α
+= 0.4 and β = 5. The "depressed-like" agent has α = 0.05 and β = 2.
+These values are chosen by us to produce contrasting behaviour. They
+don't come from data, and the labels are a convenience. Whether
+depression is characterised by lower learning rates, lower reward
+sensitivity, or neither is an empirical and somewhat contested question
+in the literature [add citations]. Simulated parameters can't settle it.
 
-```r
+``` r
 set.seed(42)
 library(dplyr); library(ggplot2); library(rstan); library(bayesplot); library(loo)
 options(mc.cores = 4); rstan_options(auto_write = TRUE)
@@ -69,9 +92,15 @@ ggplot(df, aes(Trial, CumulativeReward, colour = Agent)) +
 
 ## Single-subject Bayesian Q-learning
 
-The Stan model uses weakly informative priors: α ~ Beta(1, 1) and β ~ half-normal(0, 5). Stan parameterises the normal by its standard deviation, so 5 is an SD. The half-normal comes from the lower bound of 0 on β. The likelihood is a categorical-logit over β·Q, with Q updated sequentially. We also store pointwise log-likelihoods, starting from trial 2, so the model can later be compared with WSLS on exactly the same observations.
+The Stan model uses weakly informative priors: α \~ Beta(1, 1) and β \~
+half-normal(0, 5). Stan parameterises the normal by its standard
+deviation, so 5 is an SD. The half-normal comes from the lower bound of
+0 on β. The likelihood is a categorical-logit over β·Q, with Q updated
+sequentially. We also store pointwise log-likelihoods, starting from
+trial 2, so the model can later be compared with WSLS on exactly the
+same observations.
 
-```r
+``` r
 stan_q <- "
 data {
   int<lower=2> N;
@@ -112,9 +141,13 @@ print(fit_q, pars = c("alpha", "beta"))
 mcmc_areas(as.array(fit_q), pars = c("alpha", "beta"))
 ```
 
-Before reading the posteriors, check R-hat (should be near 1.00), effective sample sizes and divergent transitions. Then look at the joint posterior of α and β. With few trials the two trade off, since a fast learner with low noise and a slow learner with high sensitivity can produce similar choices:
+Before reading the posteriors, check R-hat (should be near 1.00),
+effective sample sizes and divergent transitions. Then look at the joint
+posterior of α and β. With few trials the two trade off, since a fast
+learner with low noise and a slow learner with high sensitivity can
+produce similar choices:
 
-```r
+``` r
 post <- rstan::extract(fit_q)
 cor(post$alpha, post$beta)
 mcmc_scatter(as.array(fit_q), pars = c("alpha", "beta"), alpha = 0.2)
@@ -122,9 +155,16 @@ mcmc_scatter(as.array(fit_q), pars = c("alpha", "beta"), alpha = 0.2)
 
 ## A free-running posterior predictive check
 
-A common shortcut is to plug posterior means into the model and compute the probability of each observed choice given the observed history. That check is weak for two reasons. It discards posterior uncertainty, and because it conditions on the participant's own past actions, it tends to track the data closely whatever the model's quality. A stronger test lets the fitted model generate its own choices and its own rewards from the environment, then compares those simulated learning curves with the observed one.
+A common shortcut is to plug posterior means into the model and compute
+the probability of each observed choice given the observed history. That
+check is weak for two reasons. It discards posterior uncertainty, and
+because it conditions on the participant's own past actions, it tends to
+track the data closely whatever the model's quality. A stronger test
+lets the fitted model generate its own choices and its own rewards from
+the environment, then compares those simulated learning curves with the
+observed one.
 
-```r
+``` r
 ppc_free_running <- function(post, n_trials, reward_probs, n_draws = 200) {
   idx <- sample(length(post$alpha), n_draws)
   sapply(idx, function(i) {
@@ -158,13 +198,21 @@ ggplot(ppc_df, aes(Bin)) +
        title = "Free-running posterior predictive check")
 ```
 
-With a single observed sequence, the observed curve will wander within a fairly wide band by chance. Observed points sitting outside the band across several consecutive bins would be the signal worth worrying about.
+With a single observed sequence, the observed curve will wander within a
+fairly wide band by chance. Observed points sitting outside the band
+across several consecutive bins would be the signal worth worrying
+about.
 
 ## Win–stay/lose–shift as a rival model
 
-The WSLS model drops latent values entirely. Choice on trial n depends only on the previous action and its outcome. After a reward the agent repeats its choice with probability p_stay. After no reward it switches with probability p_shift. The first trial has no history, so it is excluded from the likelihood. This is also why the Q-learning log-likelihood above starts at trial 2.
+The WSLS model drops latent values entirely. Choice on trial n depends
+only on the previous action and its outcome. After a reward the agent
+repeats its choice with probability p_stay. After no reward it switches
+with probability p_shift. The first trial has no history, so it is
+excluded from the likelihood. This is also why the Q-learning
+log-likelihood above starts at trial 2.
 
-```r
+``` r
 stan_wsls <- "
 data {
   int<lower=2> N;
@@ -200,20 +248,34 @@ loo_w <- loo(extract_log_lik(fit_w, "log_lik"))
 loo_compare(loo_q, loo_w)
 ```
 
-The comparison uses expected log predictive density from leave-one-out cross-validation. A difference of a few units relative to its standard error is weak evidence. For a Q-learning agent with high β, WSLS may fit reasonably well, because strong exploitation makes the choices look like repeated wins and shifts. Whether the two models can be told apart depends on the parameters and the number of trials. A model-recovery exercise, simulating from each model and checking that the comparison picks the right one, answers that directly.
+The comparison uses expected log predictive density from leave-one-out
+cross-validation. A difference of a few units relative to its standard
+error is weak evidence. For a Q-learning agent with high β, WSLS may fit
+reasonably well, because strong exploitation makes the choices look like
+repeated wins and shifts. Whether the two models can be told apart
+depends on the parameters and the number of trials. A model-recovery
+exercise, simulating from each model and checking that the comparison
+picks the right one, answers that directly.
 
 ## Hierarchical parameter recovery
 
-Now we move to the clinical-style design. Each subject s has a learning rate α_s and inverse temperature β_s drawn from group-specific distributions on unconstrained scales:
+Now we move to the clinical-style design. Each subject s has a learning
+rate α_s and inverse temperature β_s drawn from group-specific
+distributions on unconstrained scales:
 
 $$
 \text{logit}(\alpha_s) = \mu_{\alpha,g} + \sigma_{\alpha,g}\,\alpha^{\text{raw}}_s, \qquad
 \log(\beta_s) = \mu_{\beta,g} + \sigma_{\beta,g}\,\beta^{\text{raw}}_s
 $$
 
-where g is the subject's group and the raw terms are standard normal (the non-centred parameterisation, which usually helps sampling in hierarchical models). Here the reward probabilities are 0.7 and 0.3. These are the same as in the dataset we simulate below, so the model and the generating process line up. The group means below are again assumptions, with the "depressed" group given a lower α and β.
+where g is the subject's group and the raw terms are standard normal
+(the non-centred parameterisation, which usually helps sampling in
+hierarchical models). Here the reward probabilities are 0.7 and 0.3.
+These are the same as in the dataset we simulate below, so the model and
+the generating process line up. The group means below are again
+assumptions, with the "depressed" group given a lower α and β.
 
-```r
+``` r
 n_per_group <- 50; n_trials <- 200
 group <- rep(c(0, 1), each = n_per_group)
 n_subj <- length(group)
@@ -236,9 +298,13 @@ for (s in seq_len(n_subj)) {
 }
 ```
 
-The Stan model mirrors this process. Hyperpriors are weakly informative. The group SDs are half-normal because of their lower bound. The generated quantities block returns group contrasts and one summed log-likelihood per subject, which is what leave-one-subject-out comparison needs.
+The Stan model mirrors this process. Hyperpriors are weakly informative.
+The group SDs are half-normal because of their lower bound. The
+generated quantities block returns group contrasts and one summed
+log-likelihood per subject, which is what leave-one-subject-out
+comparison needs.
 
-```r
+``` r
 stan_hier <- "
 data {
   int<lower=1> N_subj;
@@ -304,13 +370,20 @@ print(fit_h, pars = c("mu_alpha", "mu_beta", "sigma_alpha", "sigma_beta",
                       "delta_mu_alpha", "delta_mu_beta"))
 ```
 
-The group contrasts are differences on the logit and log scales. Their posteriors, with 95% credible intervals, give the group comparison directly. In this simulation the true values are about −0.97 for α (logit 0.2 minus logit 0.4) and −0.47 for β (log 2.5 minus log 4). A credible interval that excludes zero tells us a difference was detected. It doesn't establish that the model is right.
+The group contrasts are differences on the logit and log scales. Their
+posteriors, with 95% credible intervals, give the group comparison
+directly. In this simulation the true values are about −0.97 for α
+(logit 0.2 minus logit 0.4) and −0.47 for β (log 2.5 minus log 4). A
+credible interval that excludes zero tells us a difference was detected.
+It doesn't establish that the model is right.
 
 ## Checking parameter recovery
 
-Recovery has to be shown against the truth, which we can do only because we simulated the data. Compare posterior means with true values per subject, then examine bias, correlation and interval coverage.
+Recovery has to be shown against the truth, which we can do only because
+we simulated the data. Compare posterior means with true values per
+subject, then examine bias, correlation and interval coverage.
 
-```r
+``` r
 p <- rstan::extract(fit_h)
 rec <- tibble(
   subj = 1:n_subj, group = factor(group, labels = c("Control", "Depressed")),
@@ -334,17 +407,31 @@ ggplot(rec, aes(alpha_true, alpha_est, colour = group)) +
 
 Three outcomes are worth looking for:
 
-- **Shrinkage.** Partial pooling pulls extreme estimates toward the group mean. This is expected, and it can inflate correlations with the truth while compressing the range.
-- **Coverage.** About 95% of true values should fall in their 95% intervals. Much lower coverage suggests overconfident estimates.
-- **Trade-off between α and β.** Compute `cor(p$alpha[, s], p$beta[, s])` for several subjects. A strongly negative or positive value signals that the two parameters aren't separately identifiable at 200 trials.
+-   **Shrinkage.** Partial pooling pulls extreme estimates toward the
+    group mean. This is expected, and it can inflate correlations with
+    the truth while compressing the range.
+-   **Coverage.** About 95% of true values should fall in their 95%
+    intervals. Much lower coverage suggests overconfident estimates.
+-   **Trade-off between α and β.** Compute
+    `cor(p$alpha[, s], p$beta[, s])` for several subjects. A strongly
+    negative or positive value signals that the two parameters aren't
+    separately identifiable at 200 trials.
 
-A single simulation of 100 subjects can't establish recovery in general. For a stronger claim, repeat the exercise over many simulated datasets and a plausible range of true parameters. Also check that recovery holds at the parameter values that matter, since a low learning rate such as 0.05 is intrinsically harder to estimate.
+A single simulation of 100 subjects can't establish recovery in general.
+For a stronger claim, repeat the exercise over many simulated datasets
+and a plausible range of true parameters. Also check that recovery holds
+at the parameter values that matter, since a low learning rate such as
+0.05 is intrinsically harder to estimate.
 
 ## Hierarchical posterior predictive checks
 
-The same logic applies at the group level: let the fitted model generate new data, including rewards, and compare it with the observed data. Behavioural signatures to compare include learning curves, the dependence of choice on recent reward history, and how often subjects switch arms. The last one captures perseveration against exploration.
+The same logic applies at the group level: let the fitted model generate
+new data, including rewards, and compare it with the observed data.
+Behavioural signatures to compare include learning curves, the
+dependence of choice on recent reward history, and how often subjects
+switch arms. The last one captures perseveration against exploration.
 
-```r
+``` r
 ppc_group <- function(p, group, n_trials, p_rew, n_draws = 100) {
   idx <- sample(dim(p$alpha)[1], n_draws)
   sapply(idx, function(i) {
@@ -365,15 +452,35 @@ obs_stats <- tibble(
 )
 ```
 
-Summarise `pred_stats` by group for each draw, then plot the group means against the corresponding observed means. Systematic misses are the useful finding. If the model under-predicts learning speed in the patient group, for instance, then a single learning rate may be missing something about how that group learns. Candidates include separate rates for positive and negative prediction errors, choice perseveration, and value decay. In real data the discrepancies would motivate model refinement. In this simulation we know the generating model, so large misses would point to a coding error.
+Summarise `pred_stats` by group for each draw, then plot the group means
+against the corresponding observed means. Systematic misses are the
+useful finding. If the model under-predicts learning speed in the
+patient group, for instance, then a single learning rate may be missing
+something about how that group learns. Candidates include separate rates
+for positive and negative prediction errors, choice perseveration, and
+value decay. In real data the discrepancies would motivate model
+refinement. In this simulation we know the generating model, so large
+misses would point to a coding error.
 
 ## Limits and next steps
 
-Hierarchical modelling and predictive checks don't solve model misspecification or heterogeneity, and I'd be cautious about claiming otherwise. They diagnose these problems. Partial pooling can even mask them. If a subset of patients uses a different strategy altogether, a single group-level distribution will give a misleading picture of the group.
+Hierarchical modelling and predictive checks don't solve model
+misspecification or heterogeneity, and I'd be cautious about claiming
+otherwise. They diagnose these problems. Partial pooling can even mask
+them. If a subset of patients uses a different strategy altogether, a
+single group-level distribution will give a misleading picture of the
+group.
 
-Clinical readings need further caution. A posterior difference in α between groups is a statement about a parameter in one model, estimated on one task. It isn't direct evidence about the biological processes behind depression. The better question is how reliably these parameters can be estimated, and whether the model describes the behaviour we care about.
+Clinical readings need further caution. A posterior difference in α
+between groups is a statement about a parameter in one model, estimated
+on one task. It isn't direct evidence about the biological processes
+behind depression. The better question is how reliably these parameters
+can be estimated, and whether the model describes the behaviour we care
+about.
 
-The next post takes up that heterogeneity directly, using mixture models to ask whether patients with the same diagnosis may be using different learning strategies.
+The next post takes up that heterogeneity directly, using mixture models
+to ask whether patients with the same diagnosis may be using different
+learning strategies.
 
 ## Full code for simulations
 
