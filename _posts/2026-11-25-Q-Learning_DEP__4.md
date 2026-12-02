@@ -2,6 +2,7 @@
 layout: post
 categories: posts
 title: Social Feedback and Mood-Dependent Learning in a Sequential Environment
+featured-image: /images/comp01.png
 tags: [Computational psychiatry, Decision-making, Reinforcement learning, Social feedback]
 date-string: November 2026
 ---
