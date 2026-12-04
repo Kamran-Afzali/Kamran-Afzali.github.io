@@ -6,22 +6,27 @@ editor_options:
 
 # Comparing Mechanisms and Recovering Group Differences: WSLS, Q-Learning and a Hierarchical Clinical Model
 
-I haven't run the Stan code, so the post reports no fitted output. The one number I did compute is the expected true group difference, from 10⁶ draws of the generating distributions. I've marked where your own results should go. I've also flagged a few problems in the code that you should fix before publishing.
-
-***
-
-The previous post argued that a parameter estimate is only worth interpreting if we know how well it can be recovered. Here I apply that argument to two practical questions. First, does the behaviour need incremental value learning at all, or does a simple win–stay/lose–shift (WSLS) rule account for it equally well? Second, if we do commit to Q-learning, can a hierarchical model recover a group difference between 50 controls and 50 patients, each with only 200 trials?
+In the previous post we argued that a parameter estimate is only worth
+interpreting if we know how well it can be recovered. Here we go further
+and apply that argument to two practical questions. First, does the
+behaviour need incremental value learning at all, or does a simple
+win–stay/lose–shift (WSLS) rule account for it equally well? Second, if
+we do commit to Q-learning, can a hierarchical model recover a group
+difference between 50 controls and 50 patients, each with only 200
+trials?
 
 ## Part 1: A model without values
 
 WSLS has no value function. It has two parameters:
 
-- `p_stay`: the probability of repeating the previous action after a reward.
-- `p_shift`: the probability of switching after no reward.
+-   `p_stay`: the probability of repeating the previous action after a
+    reward.
+-   `p_shift`: the probability of switching after no reward.
 
-The first trial has no history, so it contributes nothing to the likelihood and the loop starts at trial 2.
+The first trial has no history, so it contributes nothing to the
+likelihood and the loop starts at trial 2.
 
-```r
+``` r
 stan_model_2 <- '
 data {
   int<lower=2> N;
@@ -50,55 +55,106 @@ generated quantities {
 '
 ```
 
-Two changes from the original code matter here. The array declarations use current Stan syntax, and the ternary `? 1 : 0` is replaced by a parenthesised comparison, which Stan accepts as an integer outcome. The log-likelihood vector also has length N − 1 instead of padding the first trial with 0. Padding matters for model comparison, as the next section explains.
+Two changes from the original code matter here. The array declarations
+use current Stan syntax, and the ternary `? 1 : 0` is replaced by a
+parenthesised comparison, which Stan accepts as an integer outcome. The
+log-likelihood vector also has length N − 1 instead of padding the first
+trial with 0. Padding matters for model comparison, as the next section
+explains.
 
-Fitting and prediction follow the same pattern as the Q-learning model. For each trial we compute the probability of choosing arm 1 given the previous action and outcome, then bin the predictions in windows of 50 trials against observed choice frequencies.
+Fitting and prediction follow the same pattern as the Q-learning model.
+For each trial we compute the probability of choosing arm 1 given the
+previous action and outcome, then bin the predictions in windows of 50
+trials against observed choice frequencies.
 
-```r
+``` r
 fit_wsls <- stan(model_code = stan_model_2, data = stan_data,
                  iter = 2000, warmup = 1000, chains = 4, seed = 42)
 print(fit_wsls, pars = c("p_stay", "p_shift"))
 ```
 
-One caution on interpreting this check. The prediction at each trial conditions on the actual previous action and reward, so it is a one-step-ahead prediction. It will follow the data closely whenever choices are autocorrelated, which they usually are for any reasonable model. A close match here doesn't validate the model. A visible mismatch does count against it.
+One caution on interpreting this check. The prediction at each trial
+conditions on the actual previous action and reward, so it is a
+one-step-ahead prediction. It will follow the data closely whenever
+choices are autocorrelated, which they usually are for any reasonable
+model. A close match here doesn't validate the model. A visible mismatch
+does count against it.
 
 ## Part 2: Which model predicts better?
 
-Leave-one-out cross-validation (LOO) estimates each model's expected log predictive density on held-out observations. Differences are reported with a standard error.
+Leave-one-out cross-validation (LOO) estimates each model's expected log
+predictive density on held-out observations. Differences are reported
+with a standard error.
 
-```r
+``` r
 log_lik_q    <- extract_log_lik(fit_q,    "log_lik")
 log_lik_wsls <- extract_log_lik(fit_wsls, "log_lik")
 loo_compare(loo(log_lik_q), loo(log_lik_wsls))
 ```
 
-The two log-likelihood matrices must cover the same observations. In the original code the Q-learning model scored all N trials, including trial 1, where it assigns probability 0.5. The WSLS model assigned a log-likelihood of 0 to trial 1, which is a probability of 1. That offset of about 0.69 favours WSLS by a constant, and it is small only because N is large. The cleanest fix is to drop trial 1 from both models. The Q-learning model should still update its values on trial 1 but store its log-likelihood from trial 2 onward, as in the first post.
+The two log-likelihood matrices must cover the same observations. In the
+original code the Q-learning model scored all N trials, including trial
+1, where it assigns probability 0.5. The WSLS model assigned a
+log-likelihood of 0 to trial 1, which is a probability of 1. That offset
+of about 0.69 favours WSLS by a constant, and it is small only because N
+is large. The cleanest fix is to drop trial 1 from both models. The
+Q-learning model should still update its values on trial 1 but store its
+log-likelihood from trial 2 onward, as in the first post.
 
-How to read the result depends on the generating process, and a single comparison can mislead. A Q-learning agent with high β, such as the healthy-like agent (α = 0.4, β = 5), repeats rewarded choices and switches after losses fairly reliably. WSLS may therefore fit it reasonably well. A low-α, low-β agent (α = 0.05, β = 2) integrates outcomes over many trials, which WSLS can't represent. I'd expect the difference to be larger for that agent, but this is an expectation, not a result. To find out, simulate from each model, fit both, and count how often LOO picks the generating model. That is model recovery, and it is as important as parameter recovery.
+How to read the result depends on the generating process, and a single
+comparison can mislead. A Q-learning agent with high β, such as the
+healthy-like agent (α = 0.4, β = 5), repeats rewarded choices and
+switches after losses fairly reliably. WSLS may therefore fit it
+reasonably well. A low-α, low-β agent (α = 0.05, β = 2) integrates
+outcomes over many trials, which WSLS can't represent. I'd expect the
+difference to be larger for that agent, but this is an expectation, not
+a result. To find out, simulate from each model, fit both, and count how
+often LOO picks the generating model. That is model recovery, and it is
+as important as parameter recovery.
 
 ## Part 3: Hierarchical recovery of group differences
 
-The second script scales up to 100 simulated subjects, 200 trials each. Each person has α_s and β_s drawn from group-specific distributions on the logit and log scales:
+The second script scales up to 100 simulated subjects, 200 trials each.
+Each person has α_s and β_s drawn from group-specific distributions on
+the logit and log scales:
 
 $$
 \text{logit}(\alpha_s) \sim \mathcal{N}(\mu_{\alpha,g}, \sigma_{\alpha,g}^2), \qquad
 \log(\beta_s) \sim \mathcal{N}(\mu_{\beta,g}, \sigma_{\beta,g}^2)
 $$
 
-The true values are μ_α = (−0.2, −0.6), σ_α = (0.5, 0.6) for controls and patients respectively. For β they are μ_β = (log 4, log 2.5) and σ_β = (0.35, 0.45). The task is a bandit with reward probabilities 0.7 and 0.3.
+The true values are μ_α = (−0.2, −0.6), σ_α = (0.5, 0.6) for controls
+and patients respectively. For β they are μ_β = (log 4, log 2.5) and σ_β
+= (0.35, 0.45). The task is a bandit with reward probabilities 0.7 and
+0.3.
 
-These settings fix a target. Averaging over the generating distributions, the expected mean learning rate is about 0.45 for controls and 0.36 for patients, a difference of roughly 0.09. The mean inverse temperature is about 4.25 against 2.77, a difference of about 1.49. So the simulated groups differ modestly in α and more clearly in β. This is a deliberate design choice, and it matters for what follows: a hierarchical model that recovers the β difference comfortably but struggles with the α difference would be behaving as expected, not failing.
+These settings fix a target. Averaging over the generating
+distributions, the expected mean learning rate is about 0.45 for
+controls and 0.36 for patients, a difference of roughly 0.09. The mean
+inverse temperature is about 4.25 against 2.77, a difference of about
+1.49. So the simulated groups differ modestly in α and more clearly in
+β. This is a deliberate design choice, and it matters for what follows:
+a hierarchical model that recovers the β difference comfortably but
+struggles with the α difference would be behaving as expected, not
+failing.
 
-The Stan model uses a non-centred parameterisation. Subject-level raw values are standard normal and are scaled by the group mean and SD:
+The Stan model uses a non-centred parameterisation. Subject-level raw
+values are standard normal and are scaled by the group mean and SD:
 
-```stan
+``` stan
 alpha[s] = inv_logit(mu_alpha[group[s] + 1] + sigma_alpha[group[s] + 1] * alpha_raw[s]);
 beta[s]  = exp(mu_beta[group[s] + 1]  + sigma_beta[group[s] + 1]  * beta_raw[s]);
 ```
 
-The hyperpriors are weakly informative: `mu_alpha ~ normal(0, 1)`, `mu_beta ~ normal(1, 1)`, and half-normal(0, 0.5) for both SDs. The generated quantities block computes two contrasts, the difference in mean subject-level α and β between the first and second groups. Because the groups are ordered control then depressed, a positive value means higher in controls. State this sign convention in the post, since readers often assume the opposite.
+The hyperpriors are weakly informative: `mu_alpha ~ normal(0, 1)`,
+`mu_beta ~ normal(1, 1)`, and half-normal(0, 0.5) for both SDs. The
+generated quantities block computes two contrasts, the difference in
+mean subject-level α and β between the first and second groups. Because
+the groups are ordered control then depressed, a positive value means
+higher in controls. State this sign convention in the post, since
+readers often assume the opposite.
 
-```r
+``` r
 fit <- stan(model_code = stan_code, data = stan_data,
             chains = 4, iter = 2000, warmup = 1000, seed = 1234)
 
@@ -107,45 +163,7 @@ print(fit, pars = c("mu_alpha", "mu_beta", "sigma_alpha", "sigma_beta",
       probs = c(0.025, 0.5, 0.975))
 ```
 
-### What to report
-
-Paste your actual output here. Before interpreting any contrast, report convergence: R-hat, effective sample sizes and the number of divergent transitions. Then compare the posteriors of `group_diff_alpha` and `group_diff_beta` with the true values above (about 0.09 and 1.49). Three questions are worth answering explicitly:
-
-- Does the 95% credible interval contain the true difference? A single simulation can't establish calibration, but a miss in one dataset is informative.
-- How wide is the interval for α relative to its true size? If it comfortably includes zero, 200 trials per subject may be too few to detect a difference of this size.
-- Are subject-level estimates shrunk toward their group means? Some shrinkage is the point of partial pooling, but it also compresses the spread of recovered values.
-
-### Problems in the code to fix
-
-**Missing recovery step.** The script computes group contrasts, but it never compares recovered subject-level parameters with `alpha_true` and `beta_true`, which are sitting in memory. Adding correlation, bias and interval coverage takes a few lines and is what the post is about:
-
-```r
-alpha_draws <- rstan::extract(fit)$alpha
-beta_draws  <- rstan::extract(fit)$beta
-c(r_alpha = cor(alpha_true, colMeans(alpha_draws)),
-  r_beta  = cor(beta_true,  colMeans(beta_draws)),
-  cover_alpha = mean(alpha_true >= apply(alpha_draws, 2, quantile, .025) &
-                     alpha_true <= apply(alpha_draws, 2, quantile, .975)))
-```
-
-**Name collision.** The WSLS script and the hierarchical script both define `sim_data`, with different structures. If both are run in one session, the second overwrites the first. Use different names, for example `sim_single` and `sim_group`.
-
-**Hard-coded group layout.** `group_diff_alpha` uses `segment(alpha, 1, n_subj_per_group)`, which assumes controls come first and groups are equal in size. This holds in the simulation. In real data it breaks silently. Index by the `group` vector instead.
-
-**The `y_rep` check is weak.** `y_rep[i] = categorical_logit_rng(beta[s] * Q)` is a one-step-ahead prediction using the observed rewards and updating Q from the observed choice. It will track the data well even for a poor model. A stronger check simulates each subject's full sequence from the posterior, with rewards drawn from the environment, and compares summaries such as proportion of best-arm choices and switch rate by group. Part 2 of the previous post gives code for that.
-
-**Unused data.** `subj` is passed to Stan but never used, since the indexing is `(s - 1) * N_trials + t`. This works only if trials are ordered by subject, with exactly `N_trials` each. That holds in the simulation but not in real data with missing trials.
-
-**Pointwise log-likelihood.** The 20,000-element `log_lik` is suitable for LOO but treats trials as exchangeable. In sequential learning, trial-level cross-validation can overstate predictive performance. Leave-one-subject-out comparison, using a summed log-likelihood per subject, is more defensible for questions about people.
-
-## Limits
-
-Everything here is simulated. The data were generated by the same Q-learning process that the model fits, so the results show what the method can do under ideal conditions. Real patients' behaviour will deviate in ways we haven't modelled. Positive and negative prediction errors may be weighted differently, choices may be sticky regardless of reward, and values may decay. A group difference in α estimated under a misspecified model may partly reflect those omitted features.
-
-There is a second limit. Even a perfectly recovered group difference in a model parameter doesn't show what causes it. The parameter is a summary of behaviour on one task. Interpreting it as a mechanism of depression requires converging evidence from other tasks, other samples and, ideally, other measures.
-
-The next post addresses a related problem. If some patients use WSLS-like strategies and others use incremental learning, a single group distribution misdescribes both. Mixture models estimate which strategy each person is likely using, and the comparison here is where that question starts.
-
+## Code
 
 ``` r
 stan_model_2='
