@@ -1,21 +1,19 @@
 ---
 layout: post
 categories: posts
-title: Multinomial Regression with Correlated Effects in R and Stan
+title: Cholesky Factors in Computational Psychiatry
 featured-image: /images/stan.png
 tags: [STAN, R, Bayes, Multinomial, Linear Algebra, Mental Health]
 date-string: November 2027
 ---
 
-# Cholesky Factors in Computational Psychiatry: Multi-Site Trials and Polypharmacy Propensity Modeling
+# Cholesky Factors in Computational Psychiatry
 
-The previous article established the mathematical foundations of the Cholesky decomposition and its role in efficient Bayesian inference, demonstrating how Stan's `cholesky_factor_corr` type and the LKJ prior work together to provide numerically stable, computationally tractable inference over correlation structures. This article applies those foundations to two concrete and consequential problems in computational psychiatry: estimating treatment effects in multi-site clinical trials where sites introduce correlated random effects, and modeling joint propensity scores in observational studies of patients on multiple psychiatric medications. Both problems share a common structure — the need to characterize multivariate dependence that is scientifically meaningful, not merely a nuisance — and both are substantially harder to solve correctly without the Cholesky parameterization.
-
-
+The previous posts we discussed the mathematical foundations of the Cholesky decomposition and its role in efficient Bayesian inference, demonstrating how Stan's `cholesky_factor_corr` type and the LKJ prior work together to provide numerically stable, computationally tractable inference over correlation structures. Here we apply those foundations to two concrete problems in computational psychiatry: estimating treatment effects in multisite clinical trials where sites introduce correlated random effects, and modeling joint propensity scores in observational studies of patients on multiple psychiatric medications. Both problems share a common structure the need to characterize multivariate dependence that is scientifically meaningful, not merely a nuisance and both are harder to solve correctly without the Cholesky parameterization.
 
 ## Part I: Multi-Site Clinical Trials with Correlated Random Effects
 
-### The Scientific Problem
+### The Problem
 
 Psychiatric clinical trials are rarely conducted at a single site. Multi-site designs are essential for achieving the sample sizes needed to detect moderate treatment effects, for ensuring generalizability across diverse patient populations, and for pragmatic feasibility. But data collected across sites cannot be treated as exchangeable. Sites differ systematically in their patient populations, diagnostic practices, clinical cultures, and treatment philosophies. Patients enrolled at a high-acuity academic medical center will, on average, present differently than those at a community health clinic — not just in their baseline severity, but in how they respond to treatment.
 
@@ -49,7 +47,7 @@ This factored representation means that during each gradient evaluation within N
 
 ### Stan Model
 
-```stan
+``` stan
 
 data {
   int<lower=1> N;                       // Number of observations
@@ -125,7 +123,7 @@ The non-centered parameterization — where raw standard-normal variates `z_b` a
 
 ### R Implementation and Posterior Analysis
 
-```r
+``` r
 library(rstan)
 library(MASS)
 library(ggplot2)
@@ -318,8 +316,6 @@ cor(shrinkage_df$b1_true, shrinkage_df$b1_estimated)
 
 The posterior distribution of $\rho_b$ provides the key scientific finding: given the simulation's true value of $-0.6$, the 95% credible interval approximately spans $[-0.82, -0.27]$ and clearly excludes zero. This means we have strong evidence that sites recruiting patients with higher baseline severity systematically show smaller treatment gains — a finding that would be invisible to a model assuming independent random intercepts and slopes. The model also recovers site-level random effects with high fidelity, with correlations between true and estimated values above 0.92, demonstrating that the Cholesky-parameterized hierarchical model correctly pools information across sites in a principled way.
 
-
-
 ## Part II: Joint Propensity Modeling for Psychiatric Polypharmacy
 
 ### The Scientific Problem
@@ -348,7 +344,7 @@ where $\phi_K$ is the $K$-dimensional normal density and $\mathcal{A}(\mathbf{t}
 
 ### Stan Model
 
-```stan
+``` stan
 data {
   int<lower=1> N;                    // Number of patients
   int<lower=1> K;                    // Number of treatments (e.g., 3)
@@ -405,7 +401,7 @@ The critical element here is the joint treatment of the latent propensity scores
 
 ### R Implementation and Causal Inference Workflow
 
-```r
+``` r
 library(rstan)
 library(MASS)
 library(ggplot2)
@@ -629,7 +625,7 @@ The weight distribution comparison reveals a practically important consequence o
 
 ### Posterior Interpretation and Clinical Relevance
 
-```r
+``` r
 # --------------------------------------------------
 # Examine covariate effects on each treatment propensity
 # --------------------------------------------------
@@ -705,16 +701,11 @@ The coefficient table reveals clinically coherent patterns. A bipolar diagnosis 
 
 The latent correlations among prescribing decisions, estimated precisely in this analysis, carry their own scientific content beyond nuisance correction. The strong correlation between mood stabilizer and antidepressant propensity ($\rho \approx 0.63$) reflects the clinical reality that affective symptoms commonly accompany each other and that psychiatrists who address one affective dimension tend to address others simultaneously. The more moderate AP-MS correlation ($\rho \approx 0.55$) captures the co-prescription patterns in patients with psychotic features plus affective instability, a common and clinically challenging presentation. Treating these correlations as zero — as any set of independent propensity score models would — would misattribute some of the shared confounding structure between treatments, ultimately biasing estimates of each treatment's individual causal effect.
 
-
-
 ## Connecting the Two Applications
 
 Both models developed here share a structural identity: they represent scientifically meaningful multivariate dependence through the Cholesky parameterization of a correlation matrix estimated under an LKJ prior. In the multi-site trial, the correlation encodes the relationship between site-level baseline heterogeneity and treatment response heterogeneity, producing a quantity $\rho_b$ that directly addresses a question of scientific and policy relevance. In the polypharmacy propensity model, the correlation encodes the joint clinical decision-making process, and getting it right is not optional — it is required for the validity of subsequent causal inference steps such as G-estimation or TMLE with a correctly specified propensity model.
 
 The non-centered parameterization used in Part I and the data-augmentation strategy used in Part II are both motivated by the same underlying principle: constructing a parameterization in which the posterior geometry is as close as possible to spherical, enabling Stan's NUTS sampler to explore it efficiently with large step sizes and few gradient evaluations. In both cases, the Cholesky factor is the enabling technology — it provides the correct mathematical object for expressing multivariate normal structure in a form that Stan can sample over with well-calibrated constraints, numerical stability, and computational cost that grows quadratically rather than cubically in the dimension of the correlation matrix. For researchers working with complex psychiatric data across multiple sites, multiple medications, and multiple outcomes, these are not incidental advantages but practical necessities.
-
-
-
 
 ## Cholesky-Based Models in Mental Health Research
 
@@ -727,7 +718,8 @@ Many psychiatric outcomes — depression, anxiety, PTSD severity — are measure
 The **ACE Cholesky decomposition** is the standard model in behavioral genetics for decomposing variance in psychiatric traits into additive genetic (A), shared environmental (C), and unique environmental (E) components. For two correlated traits — say, major depression and generalized anxiety — the Cholesky structure asks whether the genetic variance in depression fully explains the genetic covariance with anxiety, or whether anxiety has residual genetic specificity. This is distinct from a factor model because it is explicitly hierarchical: the first trait's genetic factor loads on both traits, and only the second trait has a residual factor.[[pmc.ncbi.nlm.nih](https://pmc.ncbi.nlm.nih.gov/articles/PMC5347864/)]
 
 text
-```
+
+```         
 `// Bivariate ACE Cholesky for depression + anxiety parameters {   cholesky_factor_cov[2] L_A;  // Genetic Cholesky  cholesky_factor_cov[2] L_C;  // Shared env Cholesky  cholesky_factor_cov[2] L_E;  // Unique env Cholesky } transformed parameters {   cov_matrix[2] Sigma_MZ;  cov_matrix[2] Sigma_DZ;  // MZ twins share all of A and C  Sigma_MZ = L_A * L_A' + L_C * L_C' + L_E * L_E';  // DZ twins share 0.5 of A and all of C  Sigma_DZ = 0.5 * L_A * L_A' + L_C * L_C' + L_E * L_E'; }`
 ```
 
@@ -751,18 +743,18 @@ Psychiatric comorbidity (e.g., depression + substance use) is often modeled via 
 
 Symptom network models estimate the **partial correlation matrix** of psychiatric symptoms (e.g., the 17 HDRS items) after controlling for all other symptoms. The precision matrix (inverse of the covariance) is the object of interest, and its Cholesky factor enables efficient Bayesian inference via the **Wishart or LKJ-on-Cholesky** approach — this is especially useful when the symptom count approaches or exceeds the sample size, where direct covariance estimation becomes unstable.
 
----
+------------------------------------------------------------------------
 
 ## Quick Reference
 
-| Application             | Cholesky Object                     | Key Scientific Question                       |
-| ----------------------- | ----------------------------------- | --------------------------------------------- |
-| Longitudinal symptoms   | Covariance over time                | Stability vs. change in symptom burden        |
-| Twin/genetic studies    | ACE components (A, C, E separately) | Genetic specificity of disorder comorbidity   |
-| Internalizing spectrum  | Genetic correlation matrix          | Sufficiency of a broad transdiagnostic factor |
-| EMA within-person       | Per-subject random correlation      | Heterogeneity in symptom coupling             |
-| Multi-outcome RCT       | Residual covariance                 | Symptom vs. functional recovery dissociation  |
-| Comorbidity SEM         | Latent factor covariance            | Common vs. specific latent structure          |
-| Network psychopathology | Precision matrix                    | Conditional symptom dependencies              |
+| Application | Cholesky Object | Key Scientific Question |
+|------------------|------------------------|-------------------------------|
+| Longitudinal symptoms | Covariance over time | Stability vs. change in symptom burden |
+| Twin/genetic studies | ACE components (A, C, E separately) | Genetic specificity of disorder comorbidity |
+| Internalizing spectrum | Genetic correlation matrix | Sufficiency of a broad transdiagnostic factor |
+| EMA within-person | Per-subject random correlation | Heterogeneity in symptom coupling |
+| Multi-outcome RCT | Residual covariance | Symptom vs. functional recovery dissociation |
+| Comorbidity SEM | Latent factor covariance | Common vs. specific latent structure |
+| Network psychopathology | Precision matrix | Conditional symptom dependencies |
 
 The ACE Cholesky in behavioral genetics and the longitudinal covariance model are probably the most immediately actionable for your work, given your background in computational health modeling and longitudinal data.[[pmc.ncbi.nlm.nih](https://pmc.ncbi.nlm.nih.gov/articles/PMC6816288/)]
