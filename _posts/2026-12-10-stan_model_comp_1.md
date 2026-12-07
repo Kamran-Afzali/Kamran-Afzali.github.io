@@ -1,22 +1,32 @@
-# Model Comparison in Bayesian Analysis, Part 1: Why Compare Models, and What Posterior Predictive Checks Can (and Cannot) Tell You
+---
+layout: post
+categories: posts
+title: Model Comparison in Bayesian Analysis, Part 1
+featured-image: /images/stan.png
+tags: [STAN, R, Model Comparison]
+date-string: December 2026
+editor_options: 
+  markdown: 
+    wrap: 72
+---
 
-*Series: Bayesian model comparison and selection. Part 1 of 3. Part 2 covers WAIC and LOO-CV; Part 3 covers Bayes factors.*
+# Model Comparison in Bayesian Analysis, Part 1
 
 ## Introduction
 
-Once you can fit a regression, a hierarchical model and perhaps a Gaussian process, an awkward question follows: which of these should you believe? The question is less simple than it looks, because "best model" can mean at least four different things. A model can reproduce the features of the data (fit), predict new observations well (prediction), receive the most support from the data relative to alternatives given our prior beliefs (evidence), or carry a causal or mechanistic interpretation we trust (explanation). The tools in this series answer different versions of that question, and much of the confusion in applied work comes from using one tool to answer another tool's question.
+Once you can fit a regression, a hierarchical model or any other model that we have discussed before but a question follows, which of these should you believe? The question is less simple than it looks, because "best model" can mean at least four different things. A model can reproduce the features of the data (fit), predict new observations well (prediction), receive the most support from the data relative to alternatives given our prior beliefs (evidence), or carry a causal or mechanistic interpretation we trust (explanation). The tools in the following posts answer different versions of that question, and much of the confusion in applied work comes from using one tool to answer another tool's question.
 
 This first post sets the stage. It describes the three families of tools, introduces a running example used throughout the series, and then develops posterior predictive checks (PPCs), which are best understood as tests of *adequacy* rather than tools for *ranking*. Parts 2 and 3 add the ranking tools.
 
 ## Three questions, three families of tools
 
 | Question | Typical tool | Post |
-|----|----|----|
+|------------------------|------------------------|------------------------|
 | Does this model reproduce key features of the data? | Posterior predictive checks | 1 |
 | Which model will predict new data better? | WAIC, PSIS-LOO, stacking | 2 |
 | How strongly do the data support one model over another, given the priors? | Bayes factors, posterior model probabilities | 3 |
 
-A useful background distinction, from Bernardo and Smith (1994), is between the M-closed, M-complete and M-open settings. In M-closed, the true data-generating process is among the candidate models. In M-complete it exists but is not in the candidate set. In M-open it cannot even be specified. Most applied work lives in M-open or M-complete, and that matters: Bayes factors are most natural in M-closed, whereas cross-validation-based tools do not need the assumption that any candidate is true (Vehtari & Ojanen, 2012; Yao et al., 2018). I will return to this in Part 3.
+A useful background distinction, from Bernardo and Smith (1994), is between the M-closed, M-complete and M-open settings. In M-closed, the true data-generating process is among the candidate models. In M-complete it exists but is not in the candidate set. In M-open it cannot even be specified. Most applied work specially in behavioral and health lives in M-open or M-complete, and that matters: Bayes factors are most natural in M-closed, whereas cross-validation-based tools do not need the assumption that any candidate is true (Vehtari & Ojanen, 2012; Yao et al., 2018). I will return to this in Part 3.
 
 These tools also sit inside a larger iterative process. Gelman et al. (2020) describe a Bayesian workflow in which models are built, checked, expanded and compared repeatedly, and where a single final "winner" is often not the goal. I find this framing more honest than a one-shot model selection step.
 
@@ -205,11 +215,7 @@ Three limitations are worth stating plainly.
 
 First, a PPC checks *absolute* adequacy against chosen features. A model can pass every check you think to run and still be worse at prediction than a competitor. Second, a PPC has no built-in penalty for complexity; a flexible model will usually reproduce the observed data well because it has been fitted to those same data. Third, the checks are only as informative as the statistics chosen, and choosing them requires some idea of what could go wrong. Overfitted models in particular can look excellent under PPC, which is why PPC is a diagnostic complement to, not a substitute for, the predictive tools in Part 2.
 
-A practical approach is to run PPCs for each plausible model, discard those with clear failures on substantively important features, and then rank the survivors by predictive or evidential criteria.
-
-## Looking ahead
-
-Part 2 introduces expected log predictive density, WAIC and PSIS-LOO, and uses the `log_lik` quantity already stored above to compare the Poisson and negative binomial models. Part 3 turns to marginal likelihoods and Bayes factors, where the prior matters in a way it does not for the tools above.
+A practical approach is to run PPCs for each plausible model, discard those with clear failures on substantively important features, and then rank the survivors by predictive or evidential criteria. Part 2 introduces expected log predictive density, WAIC and PSIS-LOO, and uses the `log_lik` quantity already stored above to compare the Poisson and negative binomial models. Part 3 turns to marginal likelihoods and Bayes factors, where the prior matters in a way it does not for the tools above.
 
 ## References
 
@@ -230,4 +236,3 @@ Rubin, D. B. (1984). Bayesianly justifiable and relevant frequency calculations 
 Vehtari, A., & Ojanen, J. (2012). A survey of Bayesian predictive methods for model assessment, selection and comparison. *Statistics Surveys, 6*, 142–228.
 
 Yao, Y., Vehtari, A., Simpson, D., & Gelman, A. (2018). Using stacking to average Bayesian predictive distributions. *Bayesian Analysis, 13*(3), 917–1007.
-
