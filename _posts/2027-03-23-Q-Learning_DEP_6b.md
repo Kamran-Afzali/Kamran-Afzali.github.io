@@ -8,7 +8,7 @@ I’ll start with a comparison on one simulated sequence. That shows how the sco
 
 ## Win–stay/lose–shift: a model without values
 
-Win–stay/lose–shift (WSLS) uses only the previous trial. After a reward, it repeats the previous action with probability `p_stay`. After no reward, it switches with probability `p_shift`. Neither probability is fixed or required to be high. The model estimates the two tendencies separately, so a strong tendency to stay after a win does not imply a strong tendency to switch after a loss.
+Win–stay/lose–shift (WSLS) uses only the previous trial. After a reward, it repeats the previous action with probability `p_stay`. After no reward, it switches with probability `p_shift`. The model estimates the two tendencies separately, so a strong tendency to stay after a win does not imply a strong tendency to switch after a loss.
 
 The contrast with Q-learning is in what the model remembers. Suppose an agent chooses arm 1 several times, gets mostly rewards, and then has one unrewarded trial. WSLS treats that last trial the same way it treats any unrewarded choice of arm 1. Q-learning can still favour arm 1: the most recent outcome lowers its estimated value, but it does not erase the earlier rewards. The most informative trials are the ones where that longer history changes what the two models predict.
 
@@ -172,35 +172,9 @@ At $\alpha = 0.05$, any single outcome changes the estimated value less, so earl
 
 A model-recovery study would simulate many datasets from each rule, fit both candidates to each dataset, and apply the same scoring procedure every time. I would summarize the results in a table with generating models as rows and selected models as columns, with a way to flag close comparisons. Simulating from both rules matters: Q-learning winning on one Q-learning dataset does not tell me whether the same procedure would also favour Q-learning when WSLS generated the choices.
 
-## Can a hierarchical model recover a group difference?
-
-The group question starts by assuming Q-learning generated the choices. The design has 50 simulated controls and 50 simulated patients, each completing 200 trials. The group labels are just labels in the simulation. The point is to ask whether a known difference in the generating parameters can be recovered under this design, not to make a claim about a patient population.
-
-A hierarchical model estimates participant-level parameters and group-level distributions together. This gives *partial pooling*: a participant’s estimates reflect their own choices as well as what the model learns about their group. When a participant’s choices do not pin down their parameters, the group distribution has more influence on their estimates. That can help stabilize individual estimates, but it does not guarantee that the group contrast is well estimated. The contrast is what I would check directly.
-
-### Define the contrast before looking at the fit
-
-Suppose I simulate a difference in learning rate while keeping the generating inverse-temperature distributions the same across groups. For each posterior draw, I would calculate the patient-minus-control learning-rate contrast and compare that distribution with the known generating difference. I would also look at the inverse-temperature contrast. If the fit suggests a group difference in a parameter whose generating distribution was the same in both groups, that is worth investigating rather than treating as a second finding.
-
-The scale matters here. If the model represents learning rates on a logit scale, a difference between the two group locations on that scale is not a difference in mean learning rates on the original 0–1 scale. If the question is about mean learning rates, I would calculate each group’s implied mean on the original scale for each posterior draw, averaging over its participant-level distribution, and then subtract the two means. The fitted and generating contrasts should refer to the same quantity.
-
-There is also a distinction between the difference I build into the two group distributions and the difference between the true participant parameters in one simulated sample. With 50 draws per group, those need not coincide. I would use the generating population contrast to assess recovery of the group-level effect. If I wanted to know how well the model recovered the particular sample, I would compare against the realized participant-level contrast separately.
-
-### What would count as recovery?
-
-For one simulated dataset, I would show where the posterior for the group contrast sits relative to the generating value and how wide it is. An interval can include the true value and still be too wide to distinguish a meaningful difference from no difference. Conversely, one close estimate does not tell me how well the procedure would work on another sample.
-
-Across repeated simulations, I would look at three things: whether the estimated contrast is systematically too large or too small, how precise the estimates are, and how often the credible intervals contain the generating value. I would include a no-difference condition as well. If the model often yields a clear-looking contrast when no group difference was simulated, I would be less inclined to trust an apparent success in the nonzero condition.
-
-Individual and group recovery are worth reporting separately. The group contrast might be estimated reasonably well even when some participants’ learning rates remain uncertain. The reverse is also possible in practice: a model might estimate individual parameters well enough to describe behaviour but still leave a small group difference unresolved. The relevant comparison is the uncertainty in the quantity I intend to interpret.
-
-This section lays out the recovery analysis; it does not report its outcome. The single-agent fits above cannot show whether 50 participants per group and 200 trials per person are enough. That depends on the generating difference, how much participants vary within each group, and how informative the choices are about the parameters.
-
-## Conclusion
-
 WSLS is useful here because it asks how much of the choice sequence can be predicted from just the previous action and outcome. When it and Q-learning disagree, we can ask whether the longer reward history improves predictions. The binned plot shows where the simple rule tracks the average choice rate. The trial-level comparison asks a sharper question, provided both models score the same trials and we are explicit about what the scores do—and do not—measure.
 
-The hierarchical analysis asks something narrower: if Q-learning is the right account, can this design recover a known group difference? A predictive win on one sequence does not answer that question. Neither does a posterior contrast from one simulated sample tell us how often we would recover the effect. For the first claim, I would want repeated simulations from both learning rules. For the second, I would want repeated group simulations with known contrasts, including zero. Keeping the two checks separate makes it clearer what the data support and what still rests on the model assumptions.
+In the next post we discuss the hierarchical analysis and will see if Q-learning is the right account, can this design recover a known group difference? A predictive win on one sequence does not answer that question. Neither does a posterior contrast from one simulated sample tell us how often we would recover the effect.
 
 ## Code
 
