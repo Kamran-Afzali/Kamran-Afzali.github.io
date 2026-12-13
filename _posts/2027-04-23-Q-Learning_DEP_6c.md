@@ -1,10 +1,6 @@
 # Can hierarchical Q-learning recover a group difference?
 
-In the previous post, I compared Q-learning with win–stay/lose–shift. The question was whether choices carried enough information to distinguish a model that learns action values from a rule that looks back only one trial. Here I set that question aside and give Q-learning the benefit of the doubt: it generates the data, and it is also the model I fit. Can I recover a group difference even under those conditions?
-
-I simulate 50 participants per group, each completing 200 trials of a two-armed bandit. The groups differ in both learning rate and inverse temperature. The main quantity I want to recover is not every participant’s parameter, but the difference between the two groups’ average parameters. Those are different targets: an individual estimate can be noisy even when the group contrast is reasonably well constrained.
-
-The clinical framing is hypothetical. The two groups are labelled control and depression in the simulation, but the parameter differences are inputs I chose, not claims about depression.
+In the previous post, we compared Q-learning with win–stay/lose–shift. The question was whether choices carried enough information to distinguish a model that learns action values from a rule that looks back only one trial. Here we move forward and ask is it possbile to recover a group difference even under those conditions? We simulate 50 participants per group, each completing 200 trials of a two-armed bandit. The groups differ in both learning rate and inverse temperature. The main quantity I want to recover is not every participant’s parameter, but the difference between the two groups’ average parameters. Those are different targets: an individual estimate can be noisy even when the group contrast is reasonably well constrained.
 
 ## 1. Simulating two groups on the same task
 
@@ -16,7 +12,7 @@ Q_{t+1}(a_t)
 Q_t(a_t) + \alpha_s \bigl[r_t - Q_t(a_t)\bigr].
 $$
 
-The learning rate $\alpha_s$ determines how much the new outcome changes the estimate. The inverse temperature $\beta_s$ determines how strongly the difference between the two estimated values affects choice. A larger $\beta_s$ makes the participant more likely to choose the arm they currently value more. It does not make them learn that value faster.
+As in previous posts learning rate $\alpha_s$ determines how much the new outcome changes the estimate. The inverse temperature $\beta_s$ determines how strongly the difference between the two estimated values affects choice. A larger $\beta_s$ makes the participant more likely to choose the arm they currently value more. It does not make them learn that value faster.
 
 Both groups face the same task: arm 1 pays out with probability 0.70, and arm 2 with probability 0.30. What differs is the distribution of parameters across participants. I draw learning rates on the logit scale and inverse temperatures on the log scale:
 
@@ -89,9 +85,7 @@ for (s in seq_len(n_subj)) {
 
 ## 2. What the hierarchy adds
 
-Fitting a separate model to every participant would give each person 200 trials and no information from anyone else. Fitting one pair of parameters per group would go too far in the other direction: everyone in the group would have the same learning rate and inverse temperature. The hierarchical model sits between those two options. Each person has their own parameters, but those parameters come from a shared group distribution.
-
-This is *partial pooling*. If a participant’s choices do not tell us much about their learning rate, the group distribution has more influence on their estimate. That helps constrain noisy estimates, but it does not make the two parameters easy to separate. For example, when someone almost always picks the better arm, several combinations of learning rate and inverse temperature may produce much the same choice sequence.
+Fitting a separate model to every participant would give each person 200 trials and no information from anyone else. Fitting one pair of parameters per group would go too far in the other direction: everyone in the group would have the same learning rate and inverse temperature. The hierarchical model sits between those two options. Each person has their own parameters, but those parameters come from a shared group distribution. This is *partial pooling*. If a participant’s choices do not tell us much about their learning rate, the group distribution has more influence on their estimate. That helps constrain noisy estimates, but it does not make the two parameters easy to separate. For example, when someone almost always picks the better arm, several combinations of learning rate and inverse temperature may produce much the same choice sequence.
 
 The Stan model uses a non-centred parameterisation. Rather than sampling each participant’s transformed parameter directly from their group distribution, it samples a standard-normal offset, scales it by the group SD, and adds the group location. The inverse-logit and exponential transformations then put the parameters on the scales used by the choice model.
 
@@ -216,7 +210,7 @@ mcmc_trace(as.array(fit, pars = contrast_pars))
 
 In the likelihood, the model scores the choice *before* using its reward to update the value. That order is easy to miss in a loop, and getting it wrong would let the model use information the participant did not yet have. Before interpreting the contrasts, I check for divergent transitions, look at $\widehat R$ and effective sample sizes, and inspect the contrast trace plots. Those checks tell me whether to trust the posterior computation, not whether the model recovered the truth.
 
-## 3. Comparing the posterior with the right truth
+## 3. Comparing the posterior with data generating parameters 
 
 The generated quantities compute the difference between the average participant parameters in the two groups. The sign is **control minus depression**, so a positive contrast means the control group has the higher average.
 
