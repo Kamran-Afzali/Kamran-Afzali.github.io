@@ -316,9 +316,7 @@ The posterior distribution of $\rho_b$ provides the key scientific finding: give
 
 ## Part II: Joint Propensity Modeling for Psychiatric Polypharmacy
 
-### The Scientific Problem
-
-Observational research on psychiatric treatment faces a challenge that grows sharply more complex when patients receive multiple concurrent treatments. In routine clinical practice, it is common for patients with schizophrenia to receive an antipsychotic, a mood stabilizer, and an antidepressant simultaneously. Each drug may have been initiated at a different time, for a different indication, and by a different prescriber. When a researcher wishes to estimate the causal effect of, say, the antipsychotic on a downstream outcome, the standard approach — computing a univariate propensity score for that treatment and adjusting for it — is only correct if the other treatments can be ignored as independent confounders. They cannot.
+In routine clinical practice, it is common for patients with schizophrenia to receive an antipsychotic, a mood stabilizer, and an antidepressant simultaneously. Each drug may have been initiated at a different time, for a different indication, and by a different prescriber. When a researcher wishes to estimate the causal effect of, say, the antipsychotic on a downstream outcome, the standard approach — computing a univariate propensity score for that treatment and adjusting for it — is only correct if the other treatments can be ignored as independent confounders. They cannot.
 
 Prescribing decisions are not independent. A psychiatrist who decides to prescribe a mood stabilizer has already implicitly made an assessment of the patient's severity, instability, and treatment history that correlates with the decision to prescribe an antipsychotic. The propensity for receiving drug A is correlated with the propensity for receiving drug B, not just because both are functions of shared covariates but because the underlying clinical judgment process involves joint consideration of multiple medications. Ignoring this dependence and fitting separate propensity models for each medication introduces bias: the univariate propensity score for drug A does not correctly represent the probability of the full treatment combination actually received, which is the object needed to construct valid inverse probability weights.
 
@@ -329,8 +327,6 @@ T_{ik} = \mathbf{1}[Z_{ik} > 0], \quad \mathbf{Z}_i = (Z_{i1}, Z_{i2}, Z_{i3})^T
 $$
 
 Here $\mathbf{X}_i$ is the covariate vector for patient $i$, $\mathbf{B}$ is a matrix of regression coefficients mapping covariates to the latent propensity for each drug, and $\mathbf{\Omega}$ is a correlation matrix among the latent propensities. The diagonal of $\mathbf{\Omega}$ is constrained to ones because the scale of the latent variables is not identified from binary outcomes — only their correlations are. This is precisely the constraint enforced by Stan's `cholesky_factor_corr` type, making it the natural and efficient tool for parameterizing this model.
-
-### Mathematical Structure
 
 The likelihood for patient $i$ with observed treatment vector $\mathbf{t}_i$ involves integrating over the latent normal:
 
@@ -705,54 +701,4 @@ Both models developed here share a structural identity: they represent scientifi
 
 The non-centered parameterization used in Part I and the data-augmentation strategy used in Part II are both motivated by the same underlying principle: constructing a parameterization in which the posterior geometry is as close as possible to spherical, enabling Stan's NUTS sampler to explore it efficiently with large step sizes and few gradient evaluations. In both cases, the Cholesky factor is the enabling technology — it provides the correct mathematical object for expressing multivariate normal structure in a form that Stan can sample over with well-calibrated constraints, numerical stability, and computational cost that grows quadratically rather than cubically in the dimension of the correlation matrix. For researchers working with complex psychiatric data across multiple sites, multiple medications, and multiple outcomes, these are not incidental advantages but practical necessities.
 
-## Cholesky-Based Models in Mental Health Research
-
-## 1. Longitudinal Symptom Trajectories
-
-Many psychiatric outcomes — depression, anxiety, PTSD severity — are measured repeatedly, and the correlations among time points carry substantive meaning. A **multivariate normal model over repeated assessments** (e.g., PHQ-9 scores at 0, 3, 6, 12 months) uses a Cholesky-parameterized covariance to capture how intra-individual change co-varies over time. The autoregressive structure of the Cholesky lower triangular matrix maps directly onto the idea that earlier states partly determine later ones — row $k$ of **L** represents the residual contribution of time point $k$ after accounting for all prior time points.[[kclpure.kcl.ac](https://kclpure.kcl.ac.uk/portal/files/332244064/Paper_Generalised_Anxiety_Stability_Clean_1_.pdf)]
-
-## 2. Genetic Behavioral Twin Studies
-
-The **ACE Cholesky decomposition** is the standard model in behavioral genetics for decomposing variance in psychiatric traits into additive genetic (A), shared environmental (C), and unique environmental (E) components. For two correlated traits — say, major depression and generalized anxiety — the Cholesky structure asks whether the genetic variance in depression fully explains the genetic covariance with anxiety, or whether anxiety has residual genetic specificity. This is distinct from a factor model because it is explicitly hierarchical: the first trait's genetic factor loads on both traits, and only the second trait has a residual factor.[[pmc.ncbi.nlm.nih](https://pmc.ncbi.nlm.nih.gov/articles/PMC5347864/)]
-
-text
-
-```         
-`// Bivariate ACE Cholesky for depression + anxiety parameters {   cholesky_factor_cov[2] L_A;  // Genetic Cholesky  cholesky_factor_cov[2] L_C;  // Shared env Cholesky  cholesky_factor_cov[2] L_E;  // Unique env Cholesky } transformed parameters {   cov_matrix[2] Sigma_MZ;  cov_matrix[2] Sigma_DZ;  // MZ twins share all of A and C  Sigma_MZ = L_A * L_A' + L_C * L_C' + L_E * L_E';  // DZ twins share 0.5 of A and all of C  Sigma_DZ = 0.5 * L_A * L_A' + L_C * L_C' + L_E * L_E'; }`
-```
-
-## 3. Internalizing Spectrum Factor Models
-
-Studies have used Cholesky decomposition to ask whether a broad **internalizing factor** (spanning depression, anxiety, PTSD) captures the full genetic covariance among these disorders, or whether each retains disorder-specific genetic variance. This is operationalized by fitting a Cholesky to the genetic correlation matrix across disorders: if the first column of **L** fully accounts for all off-diagonal genetic correlations, no residual factors are needed and the internalizing factor is sufficient.[[pmc.ncbi.nlm.nih](https://pmc.ncbi.nlm.nih.gov/articles/PMC9639848/)]
-
-## 4. Ecological Momentary Assessment (EMA)
-
-EMA studies in psychiatry collect mood, affect, and symptom ratings multiple times per day. Modeling within-person covariance across items (e.g., sadness, fatigue, irritability, concentration) benefits from a **person-level random Cholesky factor** in a hierarchical model. Each participant gets their own correlation structure among EMA items, with a population-level LKJ prior shrinking individual estimates. This captures heterogeneity in symptom architecture — some patients have tightly coupled affect and cognition, others do not.
-
-## 5. Multi-Outcome Treatment Response
-
-In RCTs measuring both **depressive and functional outcomes** (e.g., MADRS + GAF simultaneously), a bivariate or trivariate outcome model with a `cholesky_factor_corr` on the residual covariance answers: do patients who respond symptomatically also recover functionally, or is there a dissociation? The correlation between residuals, after conditioning on treatment and covariates, quantifies whether the two outcomes share a common mechanism or not — a directly interpretable clinical quantity.
-
-## 6. Structural Equation Models for Comorbidity
-
-Psychiatric comorbidity (e.g., depression + substance use) is often modeled via latent variable SEMs, where the Cholesky factor of the **latent factor covariance matrix** is the inferential target. In a Stan implementation, this avoids the label-switching and non-identifiability problems that plague unconstrained factor models: the lower-triangular constraint of the Cholesky provides an implicit ordering that pins the model without sacrificing interpretability.[[pmc.ncbi.nlm.nih](https://pmc.ncbi.nlm.nih.gov/articles/PMC5347864/)]
-
-## 7. Network Psychopathology with Partial Correlations
-
-Symptom network models estimate the **partial correlation matrix** of psychiatric symptoms (e.g., the 17 HDRS items) after controlling for all other symptoms. The precision matrix (inverse of the covariance) is the object of interest, and its Cholesky factor enables efficient Bayesian inference via the **Wishart or LKJ-on-Cholesky** approach — this is especially useful when the symptom count approaches or exceeds the sample size, where direct covariance estimation becomes unstable.
-
-------------------------------------------------------------------------
-
-## Quick Reference
-
-| Application | Cholesky Object | Key Scientific Question |
-|------------------|------------------------|-------------------------------|
-| Longitudinal symptoms | Covariance over time | Stability vs. change in symptom burden |
-| Twin/genetic studies | ACE components (A, C, E separately) | Genetic specificity of disorder comorbidity |
-| Internalizing spectrum | Genetic correlation matrix | Sufficiency of a broad transdiagnostic factor |
-| EMA within-person | Per-subject random correlation | Heterogeneity in symptom coupling |
-| Multi-outcome RCT | Residual covariance | Symptom vs. functional recovery dissociation |
-| Comorbidity SEM | Latent factor covariance | Common vs. specific latent structure |
-| Network psychopathology | Precision matrix | Conditional symptom dependencies |
-
-The ACE Cholesky in behavioral genetics and the longitudinal covariance model are probably the most immediately actionable for your work, given your background in computational health modeling and longitudinal data.[[pmc.ncbi.nlm.nih](https://pmc.ncbi.nlm.nih.gov/articles/PMC6816288/)]
+## 
