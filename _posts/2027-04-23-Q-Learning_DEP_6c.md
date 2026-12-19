@@ -247,9 +247,7 @@ bind_rows(
 )
 ```
 
-I would read the table in two steps. First, is the posterior centred reasonably close to the known contrast? Second, is the interval narrow enough to say something useful about the size or direction of the difference? A wide interval can contain the truth without telling me much. A posterior concentrated above zero might get the direction right while still overstating the size.
-
-If the question were instead about the difference between the *populations* from which these participants were drawn, I would use the fitted group distributions. For each posterior draw, I would average the inverse-logit over each group’s learning-rate distribution and use the log-normal mean for each group’s inverse temperature. Then I would subtract the two group means. That is not the contrast computed in the Stan code above.
+You could read the table in two steps, is the posterior centred reasonably close to the known contrast? Second, is the interval narrow enough to say something useful about the size or direction of the difference? A wide interval can contain the truth without telling much. A posterior concentrated above zero might get the direction right while still overstating the size. If the question were instead about the difference between the *populations* from which these participants were drawn, I would use the fitted group distributions. For each posterior draw, I would average the inverse-logit over each group’s learning-rate distribution and use the log-normal mean for each group’s inverse temperature. Then I would subtract the two group means. That is not the contrast computed in the Stan code above.
 
 ## 4. What the posterior predictions check
 
@@ -308,7 +306,7 @@ A mismatch would tell me where to look more closely. A match would not show that
 
 ## Conclusion
 
-This is a best-case recovery exercise in one specific sense: the fitted model has the same learning rule as the model that generated the choices. It is not a test of whether Q-learning explains clinical behaviour, and one simulated dataset cannot establish that 50 participants per group and 200 trials per participant are enough. What a single fit can show is whether the posterior gets close to the known contrasts in this dataset, and how much uncertainty remains.
+This is a best-case recovery exercise in one specific sense: the fitted model has the same learning rule as the model that generated the choices. It is not a test of whether Q-learning explains the behaviour, and one simulated dataset cannot establish that 50 participants per group and 200 trials per participant are enough. What a single fit can show is whether the posterior gets close to the known contrasts in this dataset, and how much uncertainty remains.
 
 The next step is to repeat the whole simulation, including drawing new participants each time. I would track bias, interval width, how often the intervals contain the realised contrasts, and how often the posterior puts most of its mass on the correct side of zero. I would also run a no-difference condition to see how often the same analysis produces a directional result when the two generating populations are identical, keeping in mind that their realised sample means can still differ by chance.
 
