@@ -467,9 +467,8 @@ as.data.frame(T_obs) %>%
 # 7  1   0   1   40  8.0   <- AP + AD
 # 8  0   1   0   33  6.6   <- MS only
 
-# --------------------------------------------------
 # Fit the multivariate probit propensity model in Stan
-# --------------------------------------------------
+
 polypharmacy_stan_code <- "
 data {
   int<lower=1> N;
@@ -615,7 +614,7 @@ ggplot(weight_df, aes(x = weights, fill = method)) +
   theme_minimal(base_size = 13)
 ```
 
-The weight distribution comparison reveals a practically important consequence of accounting for treatment correlation. The independence model assigns extreme weights to patients who received unusual treatment combinations — for example, triple therapy in a patient whose covariates predict low propensity for any individual drug. Because the independence model treats each drug's propensity separately, it severely underestimates the probability of the full combination, inflating the inverse probability weight and introducing instability into subsequent causal effect estimates. The joint multivariate probit model, whose propensity correctly incorporates the latent correlation structure among prescribing decisions, produces weights with a more stable distribution and substantially lower maximum values.
+The weight distribution comparison reveals a practically important consequence of accounting for treatment correlation. The independence model assigns extreme weights to patients who received unusual treatment combinations for example, triple therapy in a patient whose covariates predict low propensity for any individual drug. Because the independence model treats each drug's propensity separately, it severely underestimates the probability of the full combination, inflating the inverse probability weight and introducing instability into subsequent causal effect estimates. The joint multivariate probit model, whose propensity correctly incorporates the latent correlation structure among prescribing decisions, produces weights with a more stable distribution and substantially lower maximum values.
 
 ### Posterior Interpretation and Clinical Relevance
 
