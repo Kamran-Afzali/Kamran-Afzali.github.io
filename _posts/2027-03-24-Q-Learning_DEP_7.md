@@ -1,8 +1,6 @@
 # Addressing Individual Heterogeneity and Mixture Models in Computational Psychiatry
 
-One of the main lessons from computational psychiatry is that a diagnosis rarely maps onto a single decision strategy. This follow-up post extends the earlier Bayesian recovery framework by treating each participant as potentially belonging to one of multiple latent strategy classes, and it uses a mixture model to infer who is learning values and who is following a simpler win–stay/lose–shift heuristic.
-
-The code you provided is a strong example of this idea in practice: it simulates control and depressed groups with different strategy proportions, fits a Bayesian mixture of Q-learning and WSLS, and then checks whether the model can recover both individual strategies and group-level shifts in latent composition.
+One of the main lessons from computational psychiatry is that a diagnosis rarely maps onto a single decision strategy. This follow-up post extends the earlier Bayesian recovery [post]() by treating each participant as potentially belonging to one of multiple latent strategy classes, and it uses a mixture model to infer who is learning values and who is following a simpler win–stay/lose–shift heuristic. The code simulates control and depressed groups with different strategy proportions, fits a Bayesian mixture of Q-learning and WSLS, and then checks whether the model can recover both individual strategies and group-level shifts in latent composition.
 
 ## Why mixture models matter
 
@@ -22,7 +20,7 @@ Your simulation section is doing something important conceptually: it makes hete
 
 That distinction matters because a group difference in mean learning rate can be misleading if half the depressed group is actually using a qualitatively different strategy. In that sense, the simulation is a stress test for whether a model can recover latent subtypes instead of averaging them away.
 
-```r
+``` r
 simulate_subject <- function(strategy, N_trials, alpha = NULL, beta = NULL,
                              pstay = NULL, pshift = NULL,
                              reward_prob_good = 0.70,
@@ -45,7 +43,7 @@ $$
 
 where $\pi_{g_s,k}$ is the strategy probability for group $g_s$. In your code, this is implemented via `strategy_prob[g] ~ dirichlet(...)` and `target += log_sum_exp(log_lik_s)`.
 
-```stan
+``` stan
 vector[N_strategies] log_lik_s;
 log_lik_s = log(strategy_prob[g]) + ll_ql;
 log_lik_s = log(strategy_prob[g]) + ll_wsls;
@@ -66,7 +64,7 @@ $$
 
 with analogous priors for $\beta$, $p_{\text{stay}}$, and $p_{\text{shift}}$. This is sensible because the model needs regularization, but not so much that it erases the between-group differences the simulation was built to detect.
 
-```stan
+``` stan
 alpha[s]  = Phi_approx(mu_alpha_ql[g] + sigma_alpha_ql[g] * alpha_raw[s]);
 beta[s]   = exp(mu_beta_ql[g] + sigma_beta_ql[g] * beta_raw[s]);
 pstay[s]  = Phi_approx(mu_pstay_wsls[g] + sigma_pstay_wsls[g] * pstay_raw[s]);
@@ -79,7 +77,7 @@ These transformations also make the model interpretable: the latent raw variable
 
 The strategy assignment output is one of the most clinically interesting parts of the workflow. Rather than producing a single label, the model yields a posterior probability that each subject used Q-learning versus WSLS. That lets you quantify uncertainty in classification and avoid overconfident subtype assignment.
 
-```stan
+``` stan
 strategy_assignment[s] = to_row_vector(softmax(log_post));
 ```
 
@@ -98,15 +96,15 @@ $$
 
 These contrasts answer a more nuanced question than “is depression associated with lower learning rate?” They ask whether depression is associated with a shift in the *composition* of decision strategies, a shift in the *parameters* of one strategy, or both.
 
-```r
+``` r
 group_diff_ql_prob = strategy_prob - strategy_prob
 ```
 
-That quantity is especially important because it captures the core synthetic manipulation in your simulation: depressed participants are generated to be more WSLS-heavy, not just more noisy. 
+That quantity is especially important because it captures the core synthetic manipulation in your simulation: depressed participants are generated to be more WSLS-heavy, not just more noisy.
 
 The posterior predictive check in your code is appropriately subject-level. Instead of comparing only aggregate histograms, it simulates each subject’s choice rate from posterior draws and compares observed versus predicted proportions. That is useful because a mixture model can fit group averages well while still failing to reproduce individual trajectories.
 
-```r
+``` r
 p_ppc <- ggplot(ppc_df, aes(x = observed, y = pred_mean, colour = group)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed")
 ```
@@ -115,39 +113,11 @@ If the points cluster near the diagonal and the posterior intervals cover the ob
 
 ## Clinical interpretation and conclusion
 
-The clinical payoff of this model is not just better fit; it is better theory. A depressed group that appears to have a lower mean $\alpha$ in a single-process model may instead be a heterogeneous mixture in which some patients learn normally but rely on habit-like decision rules, while others truly show reduced learning. Those are very different mechanistic stories, and they would imply different interventions.
+The clinical payoff of this model is not just better fit it is better theory. A depressed group that appears to have a lower mean $\alpha$ in a single-process model may instead be a heterogeneous mixture in which some patients learn normally but rely on habit-like decision rules, while others truly show reduced learning. Those are very different mechanistic stories, and they would imply different interventions. This post advances the earlier Bayesian recovery framework by moving from “how well do we estimate parameters?” to “what if different people are generated by different decision processes?” That shift is essential in computational psychiatry, because heterogeneity is often the signal rather than the noise. The key idea is simple but powerful: when one model does not fit all, the right answer is not to average harder — it is to model the mixture. A natural next extension is a three-state model, for example Q-learning, WSLS, and random choice. That would make the story even more realistic in clinical data, where some participants may not fit either canonical strategy well.
 
-Your simulated clinical correlation analysis pushes in the same direction by linking estimated parameters to depressive symptom measures such as BDI and SHAPS. That kind of analysis is most meaningful once the model has already separated strategy composition from within-strategy parameter variation.
+## Code
 
-This post advances the earlier Bayesian recovery framework by moving from “how well do we estimate parameters?” to “what if different people are generated by different decision processes?” That shift is essential in computational psychiatry, because heterogeneity is often the signal rather than the noise. The key idea is simple but powerful: when one model does not fit all, the right answer is not to average harder — it is to model the mixture. A natural next extension is a three-state model, for example Q-learning, WSLS, and random choice. That would make the story even more realistic in clinical data, where some participants may not fit either canonical strategy well.
-
-
-
-
-[^1]: https://github.com/Brody-Lab/MixtureAgentsModels
-
-[^2]: https://elifesciences.org/reviewed-preprints/97612v1
-
-[^3]: https://discourse.mc-stan.org/t/bayesian-mixture-model/33788
-
-[^4]: https://arxiv.org/html/2401.13929v1
-
-[^5]: https://pmc.ncbi.nlm.nih.gov/articles/PMC12090054/
-
-[^6]: https://www.biorxiv.org/content/10.1101/2020.10.19.345512.full
-
-[^7]: https://pmc.ncbi.nlm.nih.gov/articles/PMC10522800/
-
-[^8]: https://arxiv.org/abs/2603.27766
-
-[^9]: https://www.reddit.com/r/AskStatistics/comments/e7n051/machine_learning_vs_bayesian_inference_stanpymc3/
-
-[^10]: https://www.mit.edu/~paris/pubs/subakan-nips2014.pdf
-
-[^11]: https://www.youtube.com/watch?v=Hfgj8V_b6EE
-
-
-```r
+``` r
 # ==============================================================================
 # Requires: rstan, loo, bayesplot, ggplot2, dplyr, tidyr, purrr
 # Install:  install.packages(c("rstan","loo","bayesplot","ggplot2","dplyr",
@@ -945,5 +915,4 @@ for (p in rownames(diff_summary)) {
               diff_summary[p, "2.5%"],
               diff_summary[p, "97.5%"]))
 }
-cat("=======================================================\n")
 ```
