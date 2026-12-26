@@ -1,7 +1,5 @@
 # Model Comparison in Bayesian Analysis, Part 2: Predictive Accuracy with WAIC and LOO-CV
 
-*Series: Bayesian model comparison and selection. Part 2 of 3. Part 1 introduced the running example and posterior predictive checks; Part 3 covers Bayes factors.*
-
 ## Introduction
 
 Posterior predictive checks tell us whether a model is adequate, but they do not rank models. If the goal is prediction, we need a quantity that measures how well a model would do on data it has not seen, and that accounts for the fact that a flexible model can look good on the data used to fit it. WAIC and leave-one-out cross-validation (LOO-CV) are the two standard Bayesian answers. This post defines the target they estimate, derives each estimator, explains the Pareto $k$ diagnostic that makes PSIS-LOO usable in practice, and applies everything to the running example from Part 1. It ends with stacking, which replaces "pick one model" with "weight the models by predictive performance."
