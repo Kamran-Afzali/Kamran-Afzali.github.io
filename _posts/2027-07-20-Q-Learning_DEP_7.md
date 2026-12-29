@@ -16,7 +16,7 @@ where $g_s$ is group membership, $p(z_s = k \mid g_s)$ is the group-specific mix
 
 ## Simulating heterogeneous behavior
 
-Your simulation section is doing something important conceptually: it makes heterogeneity explicit before inference. Controls are generated with a 60/40 split between Q-learning and WSLS, while depressed participants are generated with a 30/70 split, which creates a clinically plausible shift in strategy composition rather than only a shift in parameter magnitude.
+Here our simulation makes heterogeneity explicit before inference. Controls are generated with a 60/40 split between Q-learning and WSLS, while depressed participants are generated with a 30/70 split, which creates a clinically plausible shift in strategy composition rather than only a shift in parameter magnitude.
 
 That distinction matters because a group difference in mean learning rate can be misleading if half the depressed group is actually using a qualitatively different strategy. In that sense, the simulation is a stress test for whether a model can recover latent subtypes instead of averaging them away.
 
