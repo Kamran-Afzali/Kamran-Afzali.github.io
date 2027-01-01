@@ -65,12 +65,6 @@ $$
 
 Raw importance weights can have infinite variance, because the weight is large precisely where observation $i$ is poorly predicted. Pareto-smoothed importance sampling (PSIS) fits a generalized Pareto distribution to the largest weights and replaces them with smoothed values, which stabilizes the estimate and yields a diagnostic: the estimated shape parameter $\hat{k}$ of that Pareto fit (Vehtari et al., 2017; Vehtari et al., 2024).
 
-### Reading the Pareto $\hat{k}$ diagnostic
-
-The interpretation of $\hat{k}$ has been revised, and many tutorials still carry the older version. Earlier guidance used fixed cutoffs of 0.5 and 0.7. Current `loo` documentation uses a sample-size-dependent threshold, $\min\!\big(1 - 1/\log_{10}(S),\,0.7\big)$ for $S$ posterior draws, which equals 0.7 when $S$ exceeds roughly 2200 (Vehtari et al., 2024). In the common 4-chain, 1000-draw setting ($S = 4000$), the practical threshold is therefore 0.7. Values above the threshold indicate that the importance sampling estimate for that observation is unreliable, which can mean a highly influential point, a misspecified model, or a data error.
-
-When $\hat{k}$ is high, there are three escalating options: moment matching (`loo_moment_match()`), a mixture or other improved approximation, or exact refitting for the flagged observations (or K-fold CV). Do not simply ignore the warning; the estimate of the sum can be dominated by exactly those observations.
-
 ## Comparing models
 
 Given two models $A$ and $B$, the quantity of interest is the pointwise difference $d_i = \log p_A(y_i\mid y_{-i}) - \log p_B(y_i\mid y_{-i})$. The total difference is $\sum_i d_i$, with standard error
